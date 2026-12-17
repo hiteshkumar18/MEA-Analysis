@@ -13,6 +13,9 @@ import matplotlib.pyplot as plt
 import matplotlib.backends.backend_pdf as pdf
 from matplotlib.lines import Line2D
 import spikeinterface.full as si
+from spikeinterface.core.template_tools import get_template_amplitudes, get_template_extremum_channel_peak_shift
+from spikeinterface.curation import find_redundant_units
+from spikeinterface.postprocessing import align_sorting
 
 try:
     from mea_checkpoint import ProcessingStage
@@ -32,6 +35,10 @@ except ImportError:
         compute_network_bursts = None
         helper = None
         add_scalebar = None
+
+# A unit sharing more than this fraction of its spikes with another unit is a
+# duplicate (same value as the Nextflow pipeline's de-duplication).
+DUPLICATE_THRESHOLD = 0.9
 
 
 class ReportsMixin:
@@ -61,6 +68,7 @@ class ReportsMixin:
             else:
                 self.logger.info("Applying curation.")
                 clean_metrics, rejection_log = self._apply_curation_logic(q_metrics, thresholds)
+                clean_metrics, rejection_log = self._remove_duplicate_units(clean_metrics, rejection_log, thresholds)
                 clean_units = clean_metrics.index.values
                 clean_metrics.to_excel(self.output_dir / "metrics_curated.xlsx")
                 rejection_log.to_excel(self.output_dir / "rejection_log.xlsx")
@@ -119,6 +127,57 @@ class ReportsMixin:
                 rejections.append({"unit_id": row.name, "reasons": "; ".join(reasons)})
 
         return metrics[keep_mask], pd.DataFrame(rejections)
+
+    def _remove_duplicate_units(self, metrics, rejection_log, user_thresholds):
+        """Reject the copy when the sorter split one neuron into two units.
+
+        Both copies would count in the network bursts. Same check as
+        SpikeInterface's remove_redundant_units ("minimum_shift"): spike trains
+        aligned on their template peaks, spikes within 0.4 ms count as shared,
+        and of each duplicate pair the unit with the better-aligned peak (then
+        the larger amplitude) is kept. Only units that passed the other checks
+        are compared, so a neuron is never lost with its copy. A
+        duplicate_threshold of null in the thresholds turns the check off.
+        """
+        threshold = (user_thresholds or {}).get('duplicate_threshold', DUPLICATE_THRESHOLD)
+        unit_ids = list(metrics.index.values)
+        if not threshold or len(unit_ids) < 2:
+            return metrics, rejection_log
+        try:
+            shifts = get_template_extremum_channel_peak_shift(self.analyzer)
+            amplitudes = get_template_amplitudes(self.analyzer, peak_sign='neg', mode='at_index')
+            sorting = self.analyzer.sorting.select_units(unit_ids)
+            pairs = find_redundant_units(align_sorting(sorting, {u: shifts[u] for u in unit_ids}),
+                                         duplicate_threshold=threshold)
+        except Exception as e:
+            self.logger.warning(f"Duplicate check skipped: {e}")
+            return metrics, rejection_log
+
+        duplicates = {}
+        for u1, u2 in pairs:
+            s1, s2 = abs(shifts[u1]), abs(shifts[u2])
+            if s1 == s2:
+                keep_first = np.max(np.abs(amplitudes[u1])) >= np.max(np.abs(amplitudes[u2]))
+            else:
+                keep_first = s1 < s2
+            drop, keep = (u2, u1) if keep_first else (u1, u2)
+            duplicates.setdefault(drop, keep)
+        if not duplicates:
+            return metrics, rejection_log
+        for drop, keep in duplicates.items():
+            seen = {drop}
+            while keep in duplicates and keep not in seen:   # a copy of a copy: name the unit kept
+                seen.add(keep)
+                keep = duplicates[keep]
+            duplicates[drop] = keep
+
+        self.logger.info(f"Duplicate check: {len(duplicates)} of {len(unit_ids)} units share more than "
+                         f"{threshold:.0%} of their spikes with another unit: "
+                         + ", ".join(f"{d} (copy of {k})" for d, k in duplicates.items()))
+        rejections = pd.DataFrame([{"unit_id": d, "reasons": f"Duplicate of unit {k}"}
+                                   for d, k in duplicates.items()])
+        return (metrics.drop(index=list(duplicates)),
+                pd.concat([rejection_log, rejections], ignore_index=True))
 
     def _plot_probe_locations(self, unit_ids, locations, filename):
         fig, ax = plt.subplots(figsize=(10.5, 6.5))

@@ -33,12 +33,13 @@
     "_comment": "Set no_curation to true to skip unit filtering entirely.",
     "no_curation": false,
     "quality_thresholds": {
-      "_comment": "amplitude_median is negative (uV). Units with amplitude > this value are rejected.",
+      "_comment": "amplitude_median is negative (uV). Units with amplitude > this value are rejected. duplicate_threshold: a unit sharing more than this fraction of its spikes with another unit is a duplicate (null keeps duplicates).",
       "presence_ratio": 0.75,
       "rp_contamination": 0.15,
       "firing_rate": 0.05,
       "amplitude_median": -20,
-      "amplitude_cv_median": 0.5
+      "amplitude_cv_median": 0.5,
+      "duplicate_threshold": 0.9
     }
   }
 }

@@ -57,6 +57,7 @@ DEFAULTS = {
             "firing_rate":          0.05,
             "amplitude_median":     -20,
             "amplitude_cv_median":  0.5,
+            "duplicate_threshold":  0.9,   # null: keep duplicate units
         }
     }
 }
