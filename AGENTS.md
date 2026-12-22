@@ -61,7 +61,7 @@ There is no test suite or linter configured. The only CI hook strips Jupyter not
 - Preprocessing: highpass filter (300 Hz), local common median reference, float32 conversion, binary cache
 - Sorting: Kilosort4 via SpikeInterface; Docker-based runs also supported
 - Analyzer: template computation, quality metrics (firing rate, presence ratio, ISI violations, amplitude)
-- Reports: waveform PDFs, probe maps, raster/burst plots, unit curation, Excel exports
+- Reports: waveform PDFs, probe maps, raster/burst plots, unit curation (thresholds, then duplicate units), Excel exports
 - JSON checkpoint files in `checkpoints/` allow crash recovery; completed stages are skipped on re-run
 
 **`config_loader.py` — Configuration**

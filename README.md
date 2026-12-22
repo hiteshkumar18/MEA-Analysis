@@ -63,7 +63,7 @@ The pipeline uses a `recording_map` to efficiently map all recordings to their c
 ✅ **Multi-Recording Support** — Handle multiple recordings per HDF5 file  
 ✅ **Checkpointing** — Resume from failures; state saved as JSON  
 ✅ **Logging** — Per-well logs + driver-level logs with timestamps  
-✅ **Quality Curation** — Automatic unit filtering via configurable thresholds  
+✅ **Quality Curation** — Automatic unit filtering via configurable thresholds, and removal of duplicate units  
 ✅ **Containerization** — Docker image support for Kilosort reproducibility  
 ✅ **Flexible I/O** — HDF5 (primary), placeholders for NWB and raw binary formats  
 ✅ **Burst Detection** — Parameter-free adaptive network burst detection  
@@ -302,6 +302,13 @@ python mea_analysis_routine.py /data/file.h5 --well well000 \
 # or via config file
 # mea_config.json: "curation": { "quality_thresholds": { "presence_ratio": 0.8 } }
 ```
+
+After these checks, curation rejects duplicate units: when the sorter splits one
+neuron into two units, both would count in the network bursts. A unit sharing
+more than `duplicate_threshold` (default 0.9, as in the Nextflow pipeline) of
+its spikes with another unit (within 0.4 ms, aligned on the template peaks) is
+rejected as "Duplicate of unit N"; the unit with the better-aligned peak is kept.
+`"duplicate_threshold": null` keeps duplicates.
 
 ### 15. Docker-based sorting (reproducible environment)
 ```bash

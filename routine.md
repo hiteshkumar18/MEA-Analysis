@@ -106,6 +106,7 @@ FUNCTION process_block(File, Well, Thresholds, Config):
             KEEP All Units
         ELSE:
             APPLY Automatic Curation (Thresholds: SNR, FiringRate, PresenceRatio)
+            REJECT Duplicate Units (sharing > duplicate_threshold of their spikes with a kept unit)
             LOG Rejected Units to Excel
         
         // 3. Visualization
